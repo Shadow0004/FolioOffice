@@ -678,7 +678,7 @@ addEventListener('DOMContentLoaded', () => {
       badge.hidden = false;
       if (!bannerDismissed) {
         bannerTitle.textContent = `Update available: v${res.latest}`;
-        bannerSub.textContent = `Current version: v${res.current || window.Native.appVersion?.() || '0.5.1'}`;
+        bannerSub.textContent = `Current version: v${res.current || window.Native.appVersion?.() || '0.5.2'}`;
         banner.hidden = false;
       }
       const dlUrl = res.url || 'https://github.com/Shadow0004/FolioOffice/releases/latest';
@@ -783,7 +783,7 @@ addEventListener('DOMContentLoaded', () => {
   .fx-bar button:active{transform:scale(.94);background:var(--fx-card)}
   .fx-bar .main{background:var(--fx-accent);color:var(--fx-on-pri);padding:0 13px;font-size:13.5px;white-space:nowrap}
   .fx-scrim{position:fixed;inset:0;z-index:2147483647;background:#0009;display:flex;align-items:flex-end;justify-content:center;pointer-events:auto;animation:fxFade .18s both}
-  .fx-sheet{position:relative;width:100%;max-height:80%;overflow:auto;padding:18px 16px calc(28px + env(safe-area-inset-bottom));border-radius:28px 28px 0 0;background:var(--fx-bg);color:var(--fx-fg);border-top:1px solid var(--fx-border);box-shadow:0 -10px 40px #0007;font:15px system-ui;zoom:var(--fx-z,1)}
+  .fx-sheet{position:relative;width:100%;max-height:85vh;overflow-y:auto;padding:18px 16px calc(28px + env(safe-area-inset-bottom));border-radius:28px 28px 0 0;background:var(--fx-bg);color:var(--fx-fg);border-top:1px solid var(--fx-border);box-shadow:0 -10px 40px #0007;font:15px system-ui;zoom:var(--fx-z,1)}
   .fx-sheet .fx-rich{box-sizing:border-box;width:100%;min-height:112px;max-height:220px;overflow:auto;border:1px solid var(--fx-border);border-radius:18px;padding:14px;background:var(--fx-card);color:var(--fx-fg);font:16px/1.45 system-ui;outline:none}
   .fx-sheet .fx-rich:focus{border-color:var(--fx-accent)}
   .fx-sheet .fx-rich:empty::before{content:attr(data-placeholder);opacity:.5;pointer-events:none}
@@ -1027,7 +1027,7 @@ addEventListener('DOMContentLoaded', () => {
   };
 
   const settings = () => {
-    const ver = window.Native.appVersion?.() || '0.5.1';
+    const ver = window.Native.appVersion?.() || '0.5.2';
     const curTheme = window.Native.getThemeMode?.() || localStorage.getItem('folio_theme') || 'system';
     const seg = el('div', { className: 'seg' });
     const themeBtns = [['system', 'System'], ['light', 'Light'], ['dark', 'Dark'], ['dynamic', 'Dynamic']].map(([mode, label]) => {
@@ -2408,7 +2408,7 @@ addEventListener('DOMContentLoaded', () => {
           d.addEventListener('touchend', (e) => {
             if (!e.target.closest?.('#id_viewer_overlay,#id_target_cursor,#area_id,#ws-canvas-graphic-overlay')) return;
             const now = Date.now();
-            if (now - last < 350) {
+            if (window.__folioTapZoom && now - last < 350) {
               const a = w.Asc?.editor || w.editor; big = !big;
               if (a?.asc_setZoom) a.asc_setZoom(big ? 1.75 : 1);
               else if (big) a?.zoom?.(180);
@@ -2431,6 +2431,7 @@ addEventListener('DOMContentLoaded', () => {
   #folio .dial{right:auto!important;left:50%;transform:translateX(-50%);align-items:stretch!important}
   .rec-row{touch-action:pan-y;transition:transform .2s}.rec-row.pinned{outline:2px solid var(--accent,#8b7cff)}`);
   const read = () => { try { return JSON.parse(localStorage.getItem('folio_pins')) || []; } catch { return []; } };
+  window.__folioForget = (name) => { forget(name); document.querySelectorAll('#folio .rec-row').forEach((r) => { if (title(r) === name) r.remove(); }); };
   const title = (row) => row.querySelector('b')?.textContent || '';
   const forget = (name) => ['document-history', 'folio-pdfs'].forEach((dbName) => {
     const req = indexedDB.open(dbName);
@@ -2471,8 +2472,8 @@ addEventListener('DOMContentLoaded', () => {
     });
     const remBtn = api.el('button', {
       className: 'danger',
-      textContent: 'Remove from Recent',
-      onclick: () => { forget(name); row.remove(); api.close(); },
+      textContent: 'Delete file',
+      onclick: () => { api.close(); window.Native.confirmDelete(name); },
     });
     const cancelBtn = api.el('button', {
       textContent: 'Cancel',
@@ -2500,22 +2501,143 @@ addEventListener('DOMContentLoaded', () => {
     if (!from) return;
     const dx = e.touches[0].clientX - from.x, dy = e.touches[0].clientY - from.y;
     if (Math.abs(dx) > 10 || Math.abs(dy) > 10) clearTimeout(held);
-    if (Math.abs(dx) > Math.abs(dy)) { from.row.style.transform = `translateX(${dx}px)`; e.stopPropagation(); }
+    if (Math.abs(dx) > Math.abs(dy)) { from.row.style.transform = `translateX(${dx}px)`; window.__folioHint(from.row, dx); e.stopPropagation(); }
   }, { capture: true, passive: true });
   addEventListener('touchend', (e) => {
     clearTimeout(held);
     if (!from) return;
     const { row, x } = from, dx = e.changedTouches[0].clientX - x; from = null;
-    row.style.transform = '';
+    row.style.transform = ''; window.__folioHint();
     if (Math.abs(dx) < 90) return;
     skip = true; e.stopPropagation();
-    if (dx < 0) { forget(title(row)); row.remove(); } else togglePin(title(row));
+    if (dx < 0) window.Native.confirmDelete(title(row)); else togglePin(title(row));
   }, true);
   addEventListener('click', (e) => { if (skip && e.target.closest?.('.rec-row')) { e.preventDefault(); e.stopPropagation(); skip = false; } }, true);
   setInterval(() => {
-    const nav = document.querySelector('#folio nav'), fab = document.querySelector('#folio .fab');
-    if (nav && fab && !nav.querySelector('.fx-plus')) nav.append(make('button', { className: 'fx-plus', textContent: '+', ariaLabel: 'Create or open', onclick: (e) => { e.stopPropagation(); fab.click(); } }));
     const first = document.querySelector('#folio .fx-list');
     if (first && !first.dataset.watched) { first.dataset.watched = '1'; new MutationObserver((m, o) => { o.disconnect(); sort(); o.observe(first, { childList: true }); }).observe(first, { childList: true }); sort(); }
   }, 500);
+});
+
+addEventListener('DOMContentLoaded', () => {
+  if (!window.Native) return;
+  const css = (t) => document.head.insertAdjacentHTML('beforeend', `<style>${t}</style>`);
+  const get = (k, d) => { try { return +localStorage.getItem(k) || d; } catch { return d; } };
+  css(`#folio .fab{display:grid!important;left:calc(50% + 78px)!important;right:auto!important;width:58px!important;height:58px!important;border-radius:50%!important;bottom:25px!important}
+  #folio .dial{left:auto!important;right:24px!important;transform:none!important;align-items:flex-end!important}
+  #folio nav{left:calc(50% - 34px)!important}
+  #folio .top-r .pill.online .dot{animation:fx-breathe 2.4s ease-in-out infinite}
+  @keyframes fx-breathe{0%,100%{box-shadow:0 0 2px #22c55e;opacity:.45}50%{box-shadow:0 0 10px 4px #22c55eaa;opacity:1}}
+  .fx-hint{position:fixed;z-index:2147483647;display:grid;place-items:center;border-radius:22px;color:#fff;font:700 13px system-ui;pointer-events:none}`);
+  // Icon and word in the gap a swiped row leaves behind.
+  let hint;
+  window.__folioHint = (row, dx) => {
+    hint?.remove(); hint = null;
+    if (!row || Math.abs(dx) < 16) return;
+    const box = row.getBoundingClientRect(), width = Math.min(Math.abs(dx), box.width);
+    hint = document.createElement('div'); hint.className = 'fx-hint';
+    hint.textContent = dx < 0 ? '\u{1F5D1} Delete' : '\u{1F4CC} Pin';
+    if (dx > 0 && row.classList.contains('pinned')) hint.textContent = '\u{1F4CC} Unpin';
+    Object.assign(hint.style, { top: box.top + 'px', height: box.height + 'px', width: width + 'px', overflow: 'hidden', whiteSpace: 'nowrap', background: dx < 0 ? '#dc2626' : '#6d5bd6', opacity: Math.min(1, Math.abs(dx) / 90), left: (dx < 0 ? box.right - dx - width : box.left - dx) + 'px' });
+    (document.getElementById('folio') || document.body).append(hint);
+  };
+  // Settings: sizes for the editor's ribbon and side panels.
+  new MutationObserver(() => {
+    const sheet = [...document.querySelectorAll('.fx-sheet')].find((n) => n.textContent.includes('Type box opening'));
+    if (!sheet || sheet.querySelector('.fx-size')) return;
+    const anchor = sheet.querySelector('.act');
+    for (const [label, key] of [['Ribbon size', 'folio_ribbon'], ['Side panel size', 'folio_side']]) {
+      const row = document.createElement('label'); row.className = 'fx-size'; row.style.cssText = 'display:block;margin:12px 0';
+      row.innerHTML = `${label}: <b>${get(key, 100)}%</b><input type="range" min="70" max="160" step="10" value="${get(key, 100)}" style="width:100%">`;
+      row.querySelector('input').oninput = (e) => { row.querySelector('b').textContent = e.target.value + '%'; try { localStorage.setItem(key, e.target.value); } catch {} };
+      anchor ? sheet.insertBefore(row, anchor) : sheet.append(row);
+    }
+  }).observe(document.body, { childList: true, subtree: true });
+
+  if (!location.pathname.startsWith('/editor')) return;
+  const walk = (test, w = window) => {
+    try {
+      const r = test(w); if (r) return r;
+      for (const f of w.document.querySelectorAll('iframe')) { const x = walk(test, f.contentWindow); if (x) return x; }
+    } catch {}
+  };
+  const ribbon = get('folio_ribbon', 100) / 100, side = get('folio_side', 100) / 100;
+  let slides = false, ready = false;
+  setInterval(() => {
+    walk((w) => {
+      const d = w.document;
+      if (!d.getElementById('toolbar') || d.getElementById('fx-size')) return;
+      d.head.append(Object.assign(d.createElement('style'), { id: 'fx-size', textContent: `#toolbar{zoom:${ribbon}}#left-menu,#right-menu{zoom:${side}}` }));
+      w.dispatchEvent(new w.Event('resize'));
+    });
+    // Slide list starts closed and opens from the toolbar.
+    const api = walk((w) => /presentationeditor/.test(w.location.pathname) && w.Asc?.editor);
+    const bar = document.querySelector('.fx-bar');
+    if (!api?.ShowThumbnails || !bar) return;
+    if (!ready) { ready = true; setTimeout(() => api.ShowThumbnails(slides), 1200); }
+    if (bar.querySelector('.fx-slides')) return;
+    const b = Object.assign(document.createElement('button'), { className: 'fx-slides', textContent: '\u25A4 Slides' });
+    b.onpointerdown = (e) => e.preventDefault();
+    b.onclick = () => { slides = !slides; api.ShowThumbnails(slides); };
+    bar.prepend(b);
+  }, 700);
+});
+
+// Toolbar fits the screen, and text can be selected by touch.
+addEventListener('DOMContentLoaded', () => {
+  if (!window.Native || !location.pathname.startsWith('/editor')) return;
+  document.head.insertAdjacentHTML('beforeend', '<style>.fx-bar{flex-wrap:wrap!important;overflow:visible!important;justify-content:center!important;row-gap:2px}.fx-bar button{flex:1 0 13%!important;min-width:0!important;padding:0!important;height:40px!important}.fx-bar .main,.fx-bar .fx-slides{flex:0 0 auto!important;padding:0 12px!important;white-space:nowrap!important}</style>');
+  const TEXT = '#id_viewer_overlay,#id_target_cursor,#area_id';
+  // The editor counts quick mouse clicks: two select a word, three a paragraph.
+  const clicks = (w, el, x, y, n) => {
+    const o = { bubbles: true, cancelable: true, view: w, clientX: x, clientY: y, button: 0, pointerId: 1, pointerType: 'mouse', isPrimary: true };
+    for (let i = 1; i <= n; i++) {
+      el.dispatchEvent(new w.PointerEvent('pointerdown', { ...o, buttons: 1, detail: i }));
+      el.dispatchEvent(new w.PointerEvent('pointerup', { ...o, buttons: 0, detail: i }));
+    }
+  };
+  const hooked = new WeakSet();
+  let big = false, editor;
+  const hook = (w) => {
+    try {
+      const d = w.document;
+      if (w.Asc?.editor) editor = w.Asc.editor;
+      if (!hooked.has(d)) {
+        hooked.add(d);
+        let start, timer, held = false, last = 0;
+        d.addEventListener('touchstart', (e) => {
+          clearTimeout(timer); held = false;
+          const t = e.touches[0], el = e.target;
+          start = e.touches.length === 1 && el.closest?.(TEXT) ? { x: t.clientX, y: t.clientY, el } : null;
+          if (start) timer = setTimeout(() => { held = true; clicks(w, start.el, start.x, start.y, 3); }, 550);
+        }, { capture: true, passive: true });
+        d.addEventListener('touchmove', (e) => {
+          const t = e.touches[0];
+          if (start && Math.hypot(t.clientX - start.x, t.clientY - start.y) > 12) { clearTimeout(timer); start = null; }
+        }, { capture: true, passive: true });
+        d.addEventListener('touchend', (e) => {
+          clearTimeout(timer);
+          if (!start) return;
+          if (held) { e.preventDefault(); e.stopPropagation(); return; }
+          const now = Date.now(), at = start;
+          if (now - last < 350) { setTimeout(() => clicks(w, at.el, at.x, at.y, 2), 80); last = 0; } else last = now;
+        }, { capture: true, passive: false });
+      }
+      d.querySelectorAll('iframe').forEach((f) => hook(f.contentWindow));
+    } catch {}
+  };
+  setInterval(() => {
+    hook(window);
+    const bar = document.querySelector('.fx-bar');
+    if (!bar || bar.querySelector('.fx-zoom')) return;
+    const b = Object.assign(document.createElement('button'), { className: 'fx-zoom', textContent: '\u{1F50D}', ariaLabel: 'Zoom the page' });
+    b.onpointerdown = (e) => e.preventDefault();
+    b.onclick = () => {
+      big = !big;
+      if (editor?.asc_setZoom) editor.asc_setZoom(big ? 1.75 : 1);
+      else if (big) editor?.zoom?.(180);
+      else (editor?.zoomFitToWidth || editor?.zoomFitToPage)?.call(editor);
+    };
+    bar.append(b);
+  }, 700);
 });

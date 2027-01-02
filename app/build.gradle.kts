@@ -2,7 +2,7 @@ plugins { id("com.android.application") version "8.7.3"; id("org.jetbrains.kotli
 android {
     namespace = "app.folio"
     compileSdk = 35
-    defaultConfig { applicationId = "app.folio.suite"; minSdk = 26; targetSdk = 34; versionCode = 16; versionName = "0.5.1" }
+    defaultConfig { applicationId = "app.folio.suite"; minSdk = 26; targetSdk = 34; versionCode = 17; versionName = "0.5.2" }
     // Keep asset files and folders that start with "_"
     androidResources { noCompress += listOf("wasm", "br"); ignoreAssetsPattern = "!.svn:!.git:!CVS" }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }

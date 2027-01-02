@@ -83,7 +83,8 @@ class MainActivity : Activity() {
             override fun onShowFileChooser(v: WebView, cb: ValueCallback<Array<Uri>>, p: FileChooserParams): Boolean {
                 chooser?.onReceiveValue(null)
                 chooser = cb
-                startActivityForResult(p.createIntent().setType("*/*"), 1)
+                // OPEN_DOCUMENT grants lasting access, which deleting the file later needs
+                startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), 1)
                 return true
             }
         }
@@ -555,6 +556,7 @@ class MainActivity : Activity() {
     override fun onActivityResult(request: Int, result: Int, intent: Intent?) {
         super.onActivityResult(request, result, intent)
         if (request == 1) {
+            if (result == RESULT_OK) intent?.data?.let { rememberSource(it) }
             chooser?.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(result, intent))
             chooser = null
         }
@@ -657,5 +659,32 @@ class MainActivity : Activity() {
         web.evaluateJavascript("window.__folioBack && window.__folioBack()") { result ->
             if (result != "true") finish()
         }
+    }
+
+    private fun rememberSource(uri: Uri) {
+        val name = contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
+            ?.use { if (it.moveToFirst()) it.getString(0) else null } ?: return
+        if (!name.matches(Regex("(?i).+\\.(docx?|xlsx?|pptx?|csv|pdf)"))) return
+        runCatching { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION) }
+        val prefs = getSharedPreferences("folio_sources", MODE_PRIVATE)
+        prefs.edit().putStringSet(name, prefs.getStringSet(name, emptySet())!! + uri.toString()).apply()
+    }
+
+    @JavascriptInterface
+    fun confirmDelete(name: String) = runOnUiThread {
+        val prefs = getSharedPreferences("folio_sources", MODE_PRIVATE)
+        // Delete from storage only when exactly one known file has this name
+        val uri = prefs.getStringSet(name, emptySet())!!.singleOrNull()?.let { Uri.parse(it) }
+        val message = if (uri != null) "$name\n\nThe file will be permanently deleted from your phone.\n${Uri.decode(uri.lastPathSegment)}"
+            else "$name\n\nFolioOffice cannot tell which file on your phone this is, so only its Recent copy will be removed."
+        android.app.AlertDialog.Builder(this).setTitle(if (uri != null) "Delete file?" else "Remove from Recent?").setMessage(message)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton(if (uri != null) "Delete" else "Remove") { _, _ ->
+                val ok = uri == null || runCatching { android.provider.DocumentsContract.deleteDocument(contentResolver, uri) }.getOrDefault(false)
+                if (ok) {
+                    prefs.edit().remove(name).apply()
+                    web.evaluateJavascript("window.__folioForget(${org.json.JSONObject.quote(name)})", null)
+                } else Toast.makeText(this, "Android did not allow deleting this file", Toast.LENGTH_LONG).show()
+            }.show()
     }
 }
